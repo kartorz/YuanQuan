@@ -1,0 +1,3 @@
+# Python 3.10–3.13; CPU training. First installation needs internet.
+tensorflow-cpu>=2.20,<2.21
+Pillow>=11.1,<13
