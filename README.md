@@ -9,7 +9,7 @@
 ```text
 desktop/
   server.py          局域网上传、同步标签、分发模型
-  dataset.py         导入照片、查看元数据、纠正标签
+  dataset.py         导入照片、查看元数据、纠正标签、删除照片与空标签
   data.py            SQLite 元数据、去重、固定数据集划分
   train.py           CPU 训练、导出 LiteRT、保存实验报告
   predict.py         电脑端识别一张新照片
@@ -33,6 +33,8 @@ python desktop/server.py --labels cat dog rooster chair table
 ```
 
 Windows 的环境激活命令为 `.venv\Scripts\activate`。后续所有 `python desktop/...` 命令都在根目录、已激活的环境中执行。
+
+`--labels` 是**追加**而不是替换：以后要增加类别，重启服务时只写新类别即可，例如 `--labels 杯子`，旧标签、已上传的照片和连接口令都会保留。想一次加多个就继续往后排。
 
 终端会显示端口 **8765** 和一串连接口令。查看电脑的 Wi-Fi / 有线局域网 IP，手机稍后填写例如 `http://192.168.1.10:8765` 和该口令。口令保存在 `data/server-token.txt`，重启服务不会改变。Linux 可用 `hostname -I` 查看地址，Windows 用 `ipconfig`。
 
@@ -80,6 +82,14 @@ APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`。安装后：
 ## 3. 收集数据与训练
 
 每类至少 **5 张**才能划分数据并启动训练，实际建议先收集 **30～60 张以上**，尽量平衡各类别。改变拍摄角度、背景、距离和光线；连拍或同一场景的近似照片不要分散到训练、验证和测试中，否则结果会偏乐观。代码只能自动去除相同解码像素的重复图片，不能自动发现所有近似照片。
+
+可以提前把暂时还没拍的类别加进标签表，不必等照片到位：
+
+```bash
+python desktop/dataset.py labels 杯子 键盘
+```
+
+下次启动服务时用 `--labels` 追加即可，旧标签、已上传照片和连接口令都会保留；`labels` 子命令在服务运行中执行也会立即生效（SQLite 使用 WAL，`/labels` 每次直接读库，无需重启），手机点「同步标签」就能看到。还没有照片的预留标签不会阻止训练：`train.py` 会跳过它们并打印提示；某类一旦有 1～4 张，仍会报「每类至少 5 张」——这是有意保留的数据质量门槛。
 
 服务保持运行，另开一个终端，激活同一环境后执行：
 
@@ -151,9 +161,13 @@ python desktop/dataset.py import my_photos
 python desktop/dataset.py labels 猫 狗 公鸡 椅子 桌子
 python desktop/dataset.py manifest > manifest.json
 python desktop/dataset.py relabel 照片ID 正确标签
+python desktop/dataset.py delete 照片ID [照片ID ...]
+python desktop/dataset.py labels --remove 标签名
 ```
 
-`labels` 只添加标签，不会重命名或删除现有标签；`cat` 和 `猫` 是不同类别。选一套标签即可，不要把上面的中英文示例同时添加，除非确实需要这些独立类别。添加后在手机上同步。纠正标签不会改变照片已有的训练/验证/测试归属。修改过评估集的错误标签后，旧报告保留原有结果，下轮会使用更正后的标签。
+`labels` 默认只添加标签，不会重命名现有标签；`cat` 和 `猫` 是不同类别。选一套标签即可，不要把上面的中英文示例同时添加，除非确实需要这些独立类别。`labels --remove` 只能删除没有任何照片的标签，有照片时会拒绝并告诉你有几张；先 `delete` 掉该类的照片再删标签。添加后在手机上同步。纠正标签不会改变照片已有的训练/验证/测试归属。修改过评估集的错误标签后，旧报告保留原有结果，下轮会使用更正后的标签。
+
+`delete` 同时删除 SQLite 记录和 `data/photos/` 里对应的 JPEG，照片 ID 可从 `manifest` 或旧报告的「错误样本」查到。删除已划分的照片不会重排其余照片的 train/val/test 归属；如果某类因此缺少某个划分，`train.py` 会要求补数据。历史 `runs/` 报告里的错误样本缩略图是训练时复制过去的副本，删除原图不影响旧报告。手机端已经上传过的照片不会因为电脑端删除而重新上传。
 
 原图在电脑入库时统一 EXIF 方向、转成 RGB 并保存 JPEG；SQLite 保留每张照片的独立元数据，不依赖文件夹名。手机先将图片长边采样到不超过约 1600 像素，统一方向，再保存上传。
 

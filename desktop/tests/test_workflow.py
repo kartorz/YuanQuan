@@ -62,9 +62,47 @@ class DatasetTests(unittest.TestCase):
     def test_split_failure_rolls_back_all_labels(self):
         for i in range(8):
             self.ds.add_photo(picture((i, 0, 0)), "dog")
+        for i in range(3):
+            self.ds.add_photo(picture((i, 2, 0)), "猫")
         with self.assertRaises(ValueError):
             self.ds.assign_splits()
         self.assertTrue(all(r["split"] is None for r in self.ds.rows()))
+
+    def test_reserved_label_without_photos_is_skipped(self):
+        self.populate()
+        self.ds.add_labels(["bird"])
+        self.ds.assign_splits()
+        self.assertEqual({r["split"] for r in self.ds.rows() if r["label"] == "bird"}, set())
+        for label in ("猫", "dog"):
+            self.assertEqual({r["split"] for r in self.ds.rows() if r["label"] == label},
+                             {"train", "val", "test"})
+
+    def test_labels_added_elsewhere_are_visible_and_idempotent(self):
+        other = Dataset(self.temp.name)
+        other.add_labels(["bird", "bird"])
+        self.assertIn("bird", self.ds.labels())
+
+    def test_remove_labels_only_when_empty(self):
+        self.ds.add_labels(["bird"])
+        self.ds.remove_labels(["bird"])
+        self.assertNotIn("bird", self.ds.labels())
+        self.ds.add_photo(picture("red"), "猫")
+        with self.assertRaisesRegex(ValueError, "还有 1 张"):
+            self.ds.remove_labels(["dog", "猫"])
+        self.assertIn("dog", self.ds.labels())  # batch rolled back
+
+    def test_remove_photos_deletes_rows_and_files(self):
+        row, _ = self.ds.add_photo(picture("red"), "猫")
+        path = self.ds.root / row["path"]
+        self.assertTrue(path.exists())
+        removed, missing, failed = self.ds.remove_photos([row["id"], "nope"])
+        self.assertEqual(removed, [row["path"]])
+        self.assertEqual(missing, ["nope"])
+        self.assertEqual(failed, [])
+        self.assertFalse(path.exists())
+        self.assertEqual(self.ds.rows(), [])
+        self.ds.remove_labels(["猫"])
+        self.assertNotIn("猫", self.ds.labels())
 
     def test_orientation_is_normalized(self):
         output = io.BytesIO()

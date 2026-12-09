@@ -39,14 +39,19 @@ def main():
     tf.config.threading.set_inter_op_parallelism_threads(1)
     tf.keras.utils.set_random_seed(42)
     ds = Dataset(args.data)
-    labels = ds.labels()
-    if len(labels) < 2:
-        parser.error("至少需要两个类别")
     try:
         ds.assign_splits()
     except ValueError as exc:
         parser.error(str(exc))
     rows = ds.rows()  # Freeze membership for this experiment while the server can keep accepting photos.
+    all_labels = ds.labels()
+    used_labels = {row["label"] for row in rows}
+    labels = [label for label in all_labels if label in used_labels]
+    reserved = [label for label in all_labels if label not in used_labels]
+    if reserved:
+        print(f"跳过尚无照片的预留标签：{', '.join(reserved)}", flush=True)
+    if len(labels) < 2:
+        parser.error("至少需要两个已有照片的类别")
     for label in labels:
         for split in ("train", "val", "test"):
             if not any(r["label"] == label and r["split"] == split for r in rows):

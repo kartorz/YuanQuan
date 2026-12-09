@@ -98,6 +98,9 @@ class Dataset:
             db.execute("BEGIN IMMEDIATE")
             for label in self.labels():
                 rows = db.execute("SELECT * FROM photos WHERE label=? ORDER BY sha256", (label,)).fetchall()
+                if not rows:
+                    # Labels can be reserved before any photo is taken; they stay out of training.
+                    continue
                 if len(rows) < 5:
                     raise ValueError(f"类别 {label} 只有 {len(rows)} 张；每类至少 5 张，建议 30 张以上")
                 fresh = [r for r in rows if r["split"] is None]
@@ -120,6 +123,44 @@ class Dataset:
             cursor = db.execute("UPDATE photos SET label=? WHERE id=?", (label, photo_id))
             if not cursor.rowcount:
                 raise ValueError("照片 ID 不存在")
+
+    def remove_labels(self, labels):
+        """Delete labels only when no photo uses them; all-or-nothing."""
+        labels = [s.strip() for s in labels]
+        if not labels:
+            return
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for label in labels:
+                used = db.execute("SELECT COUNT(*) FROM photos WHERE label=?", (label,)).fetchone()[0]
+                if used:
+                    raise ValueError(f"类别 {label} 还有 {used} 张照片，请先删除这些照片")
+                if not db.execute("DELETE FROM labels WHERE name=?", (label,)).rowcount:
+                    raise ValueError(f"标签 {label} 不存在")
+
+    def remove_photos(self, photo_ids):
+        """Delete photo rows, then their files. Returns (removed, missing, failed)."""
+        removed, missing = [], []
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            for photo_id in photo_ids:
+                row = db.execute("SELECT path FROM photos WHERE id=?", (photo_id,)).fetchone()
+                if not row:
+                    missing.append(photo_id)
+                    continue
+                db.execute("DELETE FROM photos WHERE id=?", (photo_id,))
+                removed.append(row["path"])
+        failed = []
+        for path in removed:
+            file = (self.root / path).resolve()
+            if not file.is_relative_to(self.root):
+                failed.append((path, "路径不在数据目录内"))
+                continue
+            try:
+                file.unlink(missing_ok=True)
+            except OSError as exc:
+                failed.append((path, str(exc)))
+        return removed, missing, failed
 
     def stats(self):
         with self.connect() as db:

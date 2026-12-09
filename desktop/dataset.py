@@ -9,7 +9,11 @@ def main():
     parser = argparse.ArgumentParser(description="家庭图片数据集管理")
     parser.add_argument("--data", default="data")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("labels").add_argument("names", nargs="+")
+    label_cmd = sub.add_parser("labels")
+    label_cmd.add_argument("names", nargs="+")
+    label_cmd.add_argument("--remove", action="store_true",
+                           help="删除标签；仅当该标签没有任何照片时允许")
+    sub.add_parser("delete").add_argument("ids", nargs="+")
     sub.add_parser("import").add_argument("folder", type=Path)
     sub.add_parser("stats")
     sub.add_parser("manifest")
@@ -19,8 +23,21 @@ def main():
     args = parser.parse_args()
     ds = Dataset(args.data)
     if args.command == "labels":
-        ds.add_labels(args.names)
+        if args.remove:
+            ds.remove_labels(args.names)
+        else:
+            ds.add_labels(args.names)
         print(json.dumps(ds.labels(), ensure_ascii=False))
+    elif args.command == "delete":
+        removed, missing, failed = ds.remove_photos(args.ids)
+        print(f"已删除 {len(removed)} 张照片")
+        for path, error in failed:
+            print(f"警告：记录已删除，但文件 {path} 未能删除：{error}")
+        if missing:
+            print(f"不存在的照片 ID：{', '.join(missing)}")
+            raise SystemExit(1)
+        if failed:
+            raise SystemExit(1)
     elif args.command == "import":
         if not args.folder.is_dir():
             parser.error("导入文件夹不存在")
@@ -43,4 +60,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as exc:
+        raise SystemExit(f"错误：{exc}")
