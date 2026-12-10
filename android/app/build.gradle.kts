@@ -4,10 +4,10 @@ plugins {
 }
 
 android {
-    namespace = "com.yuanquan.lab"
+    namespace = "com.yuanquan.vision"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.yuanquan.lab"
+        applicationId = "com.yuanquan.vision"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
@@ -18,6 +18,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+
+    // 产物统一叫 YuanQuanVision-<buildType>.apk，避免满地 app-release.apk。
+    applicationVariants.all {
+        outputs.all {
+            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
+                "YuanQuanVision-${buildType.name}.apk"
+        }
+    }
 }
 
 dependencies {

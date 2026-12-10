@@ -1,4 +1,4 @@
-package com.yuanquan.lab
+package com.yuanquan.vision
 
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        text("家庭图片实验室", 26f)
+        text("源泉图像识别系统", 26f)
         text("拍照 → 人工确认标签 → 上传 → 电脑训练 → 更新模型 → 再试一次")
         address = EditText(this).apply {
             hint = "电脑地址：http://192.168.1.10:8765"

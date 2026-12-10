@@ -1,4 +1,4 @@
-# 家庭图片识别实验室
+# 源泉图像识别系统（YuanQuanVision）
 
 家人用 Android 手机拍照、人工打标签，电脑用 CPU 训练图片分类神经网络，手机更新模型后离线识别。每轮查看验证准确率、混淆矩阵和错误照片，再补拍数据重新训练。
 
@@ -68,7 +68,7 @@ bash android/build-apk.sh
 gradle -p android :app:assembleDebug
 ```
 
-APK 位于 `android/app/build/outputs/apk/debug/app-debug.apk`。安装后：
+工程名为 `YuanQuanVision`，应用包名 `com.yuanquan.vision`，桌面图标显示中文名「源泉图像识别系统」。APK 位于 `android/app/build/outputs/apk/debug/YuanQuanVision-debug.apk`，release 构建为同级 `release/YuanQuanVision-release.apk`。安装后：
 
 1. 填电脑地址、连接口令，点击「连接电脑 / 同步标签」。
 2. 拍照或从相册选择图片。
