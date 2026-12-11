@@ -22,6 +22,8 @@ class ModelRunner(private val context: Context) : AutoCloseable {
     private var imageSize = 0
     var version: String = "未下载"
         private set
+    val ready: Boolean
+        get() = interpreter != null
 
     fun loadSaved() {
         preferences.getString("directory", null)?.let { load(File(root, it)) }
@@ -108,7 +110,8 @@ class ModelRunner(private val context: Context) : AutoCloseable {
         version = candidate.second.getString("run_id")
     }
 
-    fun predict(file: File): String {
+    /** All labels with their probability, most likely first. */
+    fun scores(file: File): List<Pair<String, Float>> {
         val model = requireNotNull(interpreter) { "请先下载训练好的模型" }
         val source = requireNotNull(BitmapFactory.decodeFile(file.path)) { "无法读取照片" }
         val bitmap = Bitmap.createScaledBitmap(source, imageSize, imageSize, false)
@@ -125,9 +128,8 @@ class ModelRunner(private val context: Context) : AutoCloseable {
         model.run(input, output)
         if (bitmap !== source) bitmap.recycle()
         source.recycle()
-        return output[0].indices.sortedByDescending { output[0][it] }.take(3)
-            .joinToString("\n") { "${labels[it]}：${"%.1f".format(output[0][it] * 100)}%" } +
-            "\n\n分数只表示模型在已知类别中的倾向，未知物体也可能得高分。"
+        return output[0].indices.sortedByDescending { output[0][it] }
+            .map { labels[it] to output[0][it] }
     }
 
     override fun close() { interpreter?.close(); interpreter = null }
